@@ -107,9 +107,11 @@
     border-radius: 10px; text-transform: uppercase;
   }
   .manual-row button {
-    padding: 0 20px; font-size: 16px; font-weight: 700; border-radius: 10px;
-    border: 0; background: #33475a; color: #fff;
+    padding: 0 16px; font-size: 15px; font-weight: 700; border-radius: 10px;
+    border: 0; background: #33475a; color: #fff; white-space: nowrap;
   }
+  .manual-row button.scan-small { background: #14532d; }
+  .scan-label { font-size: 14px; font-weight: 800; color: #33475a; margin: 10px 0 6px; }
   .step-label { font-size: 15px; font-weight: 800; color: #14532d; margin: 4px 0 10px; }
 </style>
 </head>
@@ -117,7 +119,7 @@
 <header>
   <button id="backBtn" class="hidden" type="button">←</button>
   <div class="title" id="pageTitle">PCB 제조 ERP</div>
-  <span class="version" id="versionBadge">v50</span>
+  <span class="version" id="versionBadge">v51</span>
 </header>
 <main>
   <section id="menuView">
@@ -162,17 +164,23 @@
   </section>
 
   <section id="receiveView" class="hidden">
-    <div class="step-label" id="receiveStep">1단계: 품목라벨 바코드를 스캔하십시오.</div>
+    <div class="scan-label">품목</div>
+    <div class="manual-row">
+      <input id="itemCodeInput" type="text" placeholder="입하코드 (예: ARR-001)">
+      <button class="scan-small" id="scanItemBtn" type="button">스캔</button>
+      <button id="confirmItemBtn" type="button">확인</button>
+    </div>
+    <div class="scan-label">창고위치</div>
+    <div class="manual-row">
+      <input id="locationCodeInput" type="text" placeholder="위치코드 (예: WH-RM-L01)">
+      <button class="scan-small" id="scanLocationBtn" type="button">스캔</button>
+      <button id="confirmLocationBtn" type="button">확인</button>
+    </div>
     <div class="scan-box hidden" id="scanBox">
       <video id="scanVideo" playsinline muted></video>
       <div class="scan-guide"></div>
     </div>
-    <button class="big-btn" id="scanBtn" type="button">실시간 바코드 스캔</button>
     <input type="file" id="scanInput" accept="image/*" capture="environment" class="hidden">
-    <div class="manual-row">
-      <input id="manualCode" type="text" placeholder="코드 직접 입력 (예: ARR-001)">
-      <button id="manualBtn" type="button">확인</button>
-    </div>
     <div class="detail-box hidden" id="receiveItemInfo"></div>
     <div class="detail-box hidden" id="receiveLocationInfo"></div>
     <button class="big-btn hidden" id="confirmReceiveBtn" type="button">입고 진행</button>
@@ -187,7 +195,7 @@
     locations: [], warehouses: [], stock: [],
     flowMode: 'receive',
     filter: '미검사', current: null, busy: false,
-    receiveArrival: null, receiveLocation: null,
+    receiveArrival: null, receiveLocation: null, scanTarget: 'item',
     scanStream: null, scanTimer: null
   };
   const $ = id => document.getElementById(id);
@@ -283,7 +291,7 @@
   function load() {
     setStatus('불러오는 중입니다…', '');
     apiCall('getMobileData').then(data => {
-        $('versionBadge').textContent = data.version || 'v50';
+        $('versionBadge').textContent = data.version || 'v51';
         state.arrivals = data.arrivals || [];
         state.inspections = data.inspections || [];
         state.photos = data.photos || [];
@@ -469,22 +477,34 @@
     stopScan();
     state.receiveArrival = null;
     state.receiveLocation = null;
-    $('receiveStep').textContent = state.flowMode === 'move'
-      ? '1단계: 재고 품목의 바코드를 스캔하십시오.'
-      : '1단계: 품목라벨 바코드를 스캔하십시오.';
-    $('manualCode').placeholder = '입하코드 직접 입력 (예: ARR-001)';
+    $('itemCodeInput').value = '';
+    $('locationCodeInput').value = '';
     $('receiveItemInfo').classList.add('hidden');
     $('receiveLocationInfo').classList.add('hidden');
     $('confirmReceiveBtn').classList.add('hidden');
     $('resetReceiveBtn').classList.add('hidden');
-    $('scanBtn').classList.remove('hidden');
     setStatus('', '');
   }
 
   function handleScannedCode(rawCode) {
     const code = String(rawCode || '').trim().toUpperCase();
     if (!code) return;
-    if (!state.receiveArrival && state.flowMode === 'move') {
+    if (state.scanTarget === 'location') {
+      $('locationCodeInput').value = code;
+      confirmLocationCode();
+    } else {
+      $('itemCodeInput').value = code;
+      confirmItemCode();
+    }
+  }
+
+  function confirmItemCode() {
+    const code = $('itemCodeInput').value.trim().toUpperCase();
+    if (!code) { setStatus('품목 코드를 입력하거나 스캔하십시오.', 'error'); return; }
+    state.receiveArrival = null;
+    $('receiveItemInfo').classList.add('hidden');
+    updateConfirmButton();
+    if (state.flowMode === 'move') {
       const stockRow = state.stock.find(row => row.arrivalNo === code);
       if (!stockRow) {
         setStatus('재고에 없는 품목입니다. 입하 단계의 품목은 이동할 수 없습니다: ' + code, 'error');
@@ -501,69 +521,72 @@
         <div class="kv"><span class="k">현재 위치</span><span class="v">${escapeHtml(stockRow.warehouseName)} / ${escapeHtml(stockRow.locationName)} (${escapeHtml(stockRow.locationCode)})</span></div>`;
       $('receiveItemInfo').classList.remove('hidden');
       $('resetReceiveBtn').classList.remove('hidden');
-      $('receiveStep').textContent = '2단계: 새로운 창고위치 바코드를 스캔하십시오.';
-      $('manualCode').placeholder = '위치코드 직접 입력 (예: WH-RM-L01)';
       setStatus('재고 품목입니다. 새 창고위치를 스캔하십시오.', 'success');
-    } else if (!state.receiveArrival) {
-      const arrival = state.arrivals.find(row => row.arrivalNo === code);
-      if (!arrival) {
-        setStatus('입하 건을 찾을 수 없습니다: ' + code, 'error');
-        return;
-      }
-      state.receiveArrival = arrival;
-      const status = arrival.inspectionStatus || '미검사';
-      $('receiveItemInfo').innerHTML = `
-        <h2>${escapeHtml(arrival.itemName)}</h2>
-        <div class="kv"><span class="k">입하코드</span><span class="v">${escapeHtml(arrival.arrivalNo)}</span></div>
-        <div class="kv"><span class="k">품목코드</span><span class="v">${escapeHtml(arrival.itemCode)}</span></div>
-        <div class="kv"><span class="k">규격</span><span class="v">${escapeHtml(arrival.specification)}</span></div>
-        <div class="kv"><span class="k">거래처</span><span class="v">${escapeHtml(arrival.supplier)}</span></div>
-        <div class="kv"><span class="k">수량</span><span class="v">${Number(arrival.quantity).toLocaleString('ko-KR')} ${escapeHtml(arrival.unit)}</span></div>
-        <div class="kv"><span class="k">LOT번호</span><span class="v">${escapeHtml(arrival.lotNo)}</span></div>
-        <div class="kv"><span class="k">검사상태</span><span class="v">${escapeHtml(status)}</span></div>
-        <div class="kv"><span class="k">입고상태</span><span class="v">${escapeHtml(arrival.receivingStatus)}</span></div>`;
-      $('receiveItemInfo').classList.remove('hidden');
-      $('resetReceiveBtn').classList.remove('hidden');
-      if (status !== '적합') {
-        setStatus('입하품질검사 적합인 품목만 입고할 수 있습니다. 현재 상태: ' + status, 'error');
-        $('scanBtn').classList.add('hidden');
-        return;
-      }
-      if (arrival.receivingStatus === '입고완료') {
-        setStatus('이미 입고완료된 품목입니다.', 'error');
-        $('scanBtn').classList.add('hidden');
-        return;
-      }
-      $('receiveStep').textContent = '2단계: 창고위치 바코드를 스캔하십시오.';
-      $('manualCode').placeholder = '위치코드 직접 입력 (예: WH-RM-L01)';
-      setStatus('적합 품목입니다. 창고위치를 스캔하십시오.', 'success');
-    } else if (!state.receiveLocation) {
-      const location = state.locations
-        .find(row => row.locationCode === code);
-      if (!location) {
-        setStatus('창고위치를 찾을 수 없습니다: ' + code, 'error');
-        return;
-      }
-      state.receiveLocation = location;
-      const warehouse = state.warehouses
-        .find(row => row.warehouseCode === location.warehouseCode) || {};
-      $('receiveLocationInfo').innerHTML = `
-        <h2>${escapeHtml(location.locationName)}</h2>
-        <div class="kv"><span class="k">위치코드</span><span class="v">${escapeHtml(location.locationCode)}</span></div>
-        <div class="kv"><span class="k">창고</span><span class="v">${escapeHtml(warehouse.warehouseName || location.warehouseCode)}</span></div>
-        <div class="kv"><span class="k">구역</span><span class="v">${escapeHtml(location.zone)}</span></div>
-        <div class="kv"><span class="k">보관유형</span><span class="v">${escapeHtml(location.storageType)}</span></div>`;
-      $('receiveLocationInfo').classList.remove('hidden');
-      $('receiveStep').textContent = state.flowMode === 'move'
-        ? '3단계: 이 위치로 이동하시겠습니까?'
-        : '3단계: 입고를 진행하시겠습니까?';
-      $('confirmReceiveBtn').textContent =
-        state.flowMode === 'move' ? '위치 이동 진행' : '입고 진행';
-      $('confirmReceiveBtn').classList.remove('hidden');
-      $('scanBtn').classList.add('hidden');
-      stopScan();
-      setStatus('', '');
+      updateConfirmButton();
+      return;
     }
+    const arrival = state.arrivals.find(row => row.arrivalNo === code);
+    if (!arrival) {
+      setStatus('입하 건을 찾을 수 없습니다: ' + code, 'error');
+      return;
+    }
+    const status = arrival.inspectionStatus || '미검사';
+    $('receiveItemInfo').innerHTML = `
+      <h2>${escapeHtml(arrival.itemName)}</h2>
+      <div class="kv"><span class="k">입하코드</span><span class="v">${escapeHtml(arrival.arrivalNo)}</span></div>
+      <div class="kv"><span class="k">품목코드</span><span class="v">${escapeHtml(arrival.itemCode)}</span></div>
+      <div class="kv"><span class="k">규격</span><span class="v">${escapeHtml(arrival.specification)}</span></div>
+      <div class="kv"><span class="k">거래처</span><span class="v">${escapeHtml(arrival.supplier)}</span></div>
+      <div class="kv"><span class="k">수량</span><span class="v">${Number(arrival.quantity).toLocaleString('ko-KR')} ${escapeHtml(arrival.unit)}</span></div>
+      <div class="kv"><span class="k">LOT번호</span><span class="v">${escapeHtml(arrival.lotNo)}</span></div>
+      <div class="kv"><span class="k">검사상태</span><span class="v">${escapeHtml(status)}</span></div>
+      <div class="kv"><span class="k">입고상태</span><span class="v">${escapeHtml(arrival.receivingStatus)}</span></div>`;
+    $('receiveItemInfo').classList.remove('hidden');
+    $('resetReceiveBtn').classList.remove('hidden');
+    if (status !== '적합') {
+      setStatus('입하품질검사 적합인 품목만 입고할 수 있습니다. 현재 상태: ' + status, 'error');
+      return;
+    }
+    if (arrival.receivingStatus === '입고완료') {
+      setStatus('이미 입고완료된 품목입니다.', 'error');
+      return;
+    }
+    state.receiveArrival = arrival;
+    setStatus('적합 품목입니다. 창고위치를 스캔하십시오.', 'success');
+    updateConfirmButton();
+  }
+
+  function confirmLocationCode() {
+    const code = $('locationCodeInput').value.trim().toUpperCase();
+    if (!code) { setStatus('창고위치 코드를 입력하거나 스캔하십시오.', 'error'); return; }
+    state.receiveLocation = null;
+    $('receiveLocationInfo').classList.add('hidden');
+    updateConfirmButton();
+    const location = state.locations.find(row => row.locationCode === code);
+    if (!location) {
+      setStatus('창고위치를 찾을 수 없습니다: ' + code, 'error');
+      return;
+    }
+    state.receiveLocation = location;
+    const warehouse = state.warehouses
+      .find(row => row.warehouseCode === location.warehouseCode) || {};
+    $('receiveLocationInfo').innerHTML = `
+      <h2>${escapeHtml(location.locationName)}</h2>
+      <div class="kv"><span class="k">위치코드</span><span class="v">${escapeHtml(location.locationCode)}</span></div>
+      <div class="kv"><span class="k">창고</span><span class="v">${escapeHtml(warehouse.warehouseName || location.warehouseCode)}</span></div>
+      <div class="kv"><span class="k">구역</span><span class="v">${escapeHtml(location.zone)}</span></div>
+      <div class="kv"><span class="k">보관유형</span><span class="v">${escapeHtml(location.storageType)}</span></div>`;
+    $('receiveLocationInfo').classList.remove('hidden');
+    $('resetReceiveBtn').classList.remove('hidden');
+    setStatus('', '');
+    updateConfirmButton();
+  }
+
+  function updateConfirmButton() {
+    const ready = state.receiveArrival && state.receiveLocation;
+    $('confirmReceiveBtn').classList.toggle('hidden', !ready);
+    $('confirmReceiveBtn').textContent =
+      state.flowMode === 'move' ? '위치 이동 진행' : '입고 진행';
   }
 
   async function startScan() {
@@ -580,7 +603,8 @@
       video.srcObject = state.scanStream;
       await video.play();
       $('scanBox').classList.remove('hidden');
-      $('scanBtn').textContent = '스캔 중지';
+      $('scanItemBtn').textContent = '중지';
+      $('scanLocationBtn').textContent = '중지';
       setStatus('바코드를 카메라에 비추십시오.', '');
       const tick = async () => {
         if (!state.scanStream) return;
@@ -609,7 +633,9 @@
       state.scanStream = null;
     }
     $('scanBox').classList.add('hidden');
-    $('scanBtn').textContent = '실시간 바코드 스캔';
+    $('scanItemBtn').textContent = '스캔';
+    $('scanLocationBtn').textContent = '스캔';
+    
   }
 
   $('menuReceive').addEventListener('click', () => {
@@ -622,13 +648,19 @@
     show('receiveView', '창고위치 이동', true);
     resetReceive();
   });
-  $('scanBtn').addEventListener('click', () => {
-    if (state.scanStream) stopScan();
-    else startScan();
+  $('scanItemBtn').addEventListener('click', () => {
+    state.scanTarget = 'item';
+    if (state.scanStream) stopScan(); else startScan();
   });
-  $('manualBtn').addEventListener('click', () => {
-    handleScannedCode($('manualCode').value);
-    $('manualCode').value = '';
+  $('scanLocationBtn').addEventListener('click', () => {
+    state.scanTarget = 'location';
+    if (state.scanStream) stopScan(); else startScan();
+  });
+  $('confirmItemBtn').addEventListener('click', confirmItemCode);
+  $('confirmLocationBtn').addEventListener('click', confirmLocationCode);
+  $('scanInput').addEventListener('change', event => {
+    decodeBarcodeImage(event.target.files[0]);
+    event.target.value = '';
   });
   $('resetReceiveBtn').addEventListener('click', resetReceive);
   $('confirmReceiveBtn').addEventListener('click', () => {
