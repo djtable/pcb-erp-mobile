@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PCB 제조 ERP 모바일</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    background: #eef2f5; color: #17232c;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10; background: #14532d; color: #fff;
+    padding: 12px 16px; display: flex; align-items: center; gap: 10px;
+  }
+  header .title { font-size: 18px; font-weight: 800; flex: 1; }
+  header .version {
+    background: rgba(255,255,255,.2); border-radius: 999px;
+    padding: 2px 10px; font-size: 12px; font-weight: 700;
+  }
+  header button {
+    background: rgba(255,255,255,.18); color: #fff; border: 0;
+    border-radius: 8px; padding: 8px 12px; font-size: 15px;
+  }
+  main { padding: 14px; max-width: 640px; margin: 0 auto; }
+  .menu-card {
+    display: block; width: 100%; text-align: left; background: #fff;
+    border: 1px solid #d5dee5; border-radius: 14px; padding: 20px;
+    font-size: 19px; font-weight: 800; margin-bottom: 12px; color: #17232c;
+  }
+  .menu-card small { display: block; margin-top: 6px; font-size: 13px; color: #66788a; font-weight: 400; }
+  .filter-row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .filter-row button {
+    flex: 1; padding: 10px 0; border-radius: 999px; font-size: 15px;
+    border: 1px solid #b9c7d2; background: #fff; color: #33475a;
+  }
+  .filter-row button.active { background: #14532d; color: #fff; border-color: #14532d; font-weight: 700; }
+  .arrival-card {
+    background: #fff; border: 1px solid #d5dee5; border-radius: 14px;
+    padding: 14px 16px; margin-bottom: 10px; width: 100%; text-align: left;
+  }
+  .arrival-card.pass { background: #e2f4e4; }
+  .arrival-card.fail { background: #fbe3e1; }
+  .arrival-card .top { display: flex; justify-content: space-between; align-items: center; }
+  .arrival-card .code { font-weight: 800; font-size: 16px; }
+  .badge { border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 700; background: #e8eef3; }
+  .badge.pass { background: #2e7d32; color: #fff; }
+  .badge.fail { background: #c62828; color: #fff; }
+  .arrival-card .name { font-size: 17px; font-weight: 700; margin-top: 6px; }
+  .arrival-card .sub { font-size: 13px; color: #5a6d7d; margin-top: 3px; }
+  .detail-box {
+    background: #fff; border: 1px solid #d5dee5; border-radius: 14px;
+    padding: 16px; margin-bottom: 12px;
+  }
+  .detail-box h2 { margin: 0 0 10px; font-size: 18px; }
+  .kv { display: flex; padding: 5px 0; font-size: 15px; }
+  .kv .k { width: 96px; color: #66788a; flex-shrink: 0; }
+  .kv .v { font-weight: 600; word-break: break-all; }
+  .judge-row { display: flex; gap: 10px; margin-top: 8px; }
+  .judge-row button {
+    flex: 1; padding: 16px 0; font-size: 18px; font-weight: 800;
+    border-radius: 12px; border: 2px solid #b9c7d2; background: #fff; color: #33475a;
+  }
+  .judge-row button.pass.active { background: #2e7d32; border-color: #2e7d32; color: #fff; }
+  .judge-row button.fail.active { background: #c62828; border-color: #c62828; color: #fff; }
+  .photo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .photo-cell {
+    position: relative; border-radius: 12px; overflow: hidden;
+    background: #dfe7ed; aspect-ratio: 4 / 3;
+  }
+  .photo-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo-cell .del {
+    position: absolute; top: 6px; right: 6px; width: 32px; height: 32px;
+    border: 0; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff;
+    font-size: 17px; line-height: 1;
+  }
+  .photo-add {
+    aspect-ratio: 4 / 3; border: 2px dashed #9db2c2; border-radius: 12px;
+    background: #fff; color: #14532d; font-size: 16px; font-weight: 700;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  }
+  .photo-add .plus { font-size: 34px; line-height: 1; }
+  .status { padding: 10px 4px; font-size: 14px; color: #44586a; min-height: 20px; }
+  .status.error { color: #c62828; font-weight: 700; }
+  .status.success { color: #2e7d32; font-weight: 700; }
+  .empty { text-align: center; color: #7a8b9a; padding: 40px 0; }
+  .hidden { display: none !important; }
+  .scan-box {
+    background: #000; border-radius: 14px; overflow: hidden;
+    aspect-ratio: 4 / 3; position: relative; margin-bottom: 12px;
+  }
+  .scan-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .scan-guide {
+    position: absolute; left: 10%; right: 10%; top: 50%; height: 2px;
+    background: rgba(255,60,60,.85);
+  }
+  .big-btn {
+    width: 100%; padding: 16px 0; font-size: 18px; font-weight: 800;
+    border-radius: 12px; border: 0; background: #14532d; color: #fff;
+    margin-bottom: 10px;
+  }
+  .big-btn.secondary { background: #fff; color: #14532d; border: 2px solid #14532d; }
+  .manual-row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .manual-row input {
+    flex: 1; padding: 13px; font-size: 16px; border: 1px solid #b9c7d2;
+    border-radius: 10px; text-transform: uppercase;
+  }
+  .manual-row button {
+    padding: 0 20px; font-size: 16px; font-weight: 700; border-radius: 10px;
+    border: 0; background: #33475a; color: #fff;
+  }
+  .step-label { font-size: 15px; font-weight: 800; color: #14532d; margin: 4px 0 10px; }
+</style>
+</head>
+<body>
+<header>
+  <button id="backBtn" class="hidden" type="button">←</button>
+  <div class="title" id="pageTitle">PCB 제조 ERP</div>
+  <span class="version" id="versionBadge">v49</span>
+</header>
+<main>
+  <section id="menuView">
+    <button class="menu-card" id="menuQuality" type="button">
+      입하검사
+      <small>입하 건을 선택해 판정하고 현장 사진을 등록합니다.</small>
+    </button>
+    <button class="menu-card" id="menuReceive" type="button">
+      입고처리
+      <small>품목라벨과 창고위치 바코드를 스캔해 입고합니다.</small>
+    </button>
+  </section>
+
+  <section id="listView" class="hidden">
+    <div class="filter-row">
+      <button type="button" data-filter="미검사" class="active">미검사</button>
+      <button type="button" data-filter="적합">적합</button>
+      <button type="button" data-filter="부적합">부적합</button>
+      <button type="button" data-filter="">전체</button>
+    </div>
+    <div id="arrivalList"></div>
+  </section>
+
+  <section id="detailView" class="hidden">
+    <div class="detail-box" id="detailInfo"></div>
+    <div class="detail-box">
+      <h2>판정</h2>
+      <div class="judge-row">
+        <button type="button" class="pass" id="judgePass">적합</button>
+        <button type="button" class="fail" id="judgeFail">부적합</button>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h2>검사 사진 <span id="photoCount"></span></h2>
+      <div class="photo-grid" id="photoGrid"></div>
+      <input type="file" id="photoInput" accept="image/*" capture="environment" class="hidden">
+    </div>
+  </section>
+
+  <section id="receiveView" class="hidden">
+    <div class="step-label" id="receiveStep">1단계: 품목라벨 바코드를 스캔하십시오.</div>
+    <div class="scan-box hidden" id="scanBox">
+      <video id="scanVideo" playsinline muted></video>
+      <div class="scan-guide"></div>
+    </div>
+    <button class="big-btn" id="scanBtn" type="button">실시간 바코드 스캔</button>
+    <input type="file" id="scanInput" accept="image/*" capture="environment" class="hidden">
+    <div class="manual-row">
+      <input id="manualCode" type="text" placeholder="코드 직접 입력 (예: ARR-001)">
+      <button id="manualBtn" type="button">확인</button>
+    </div>
+    <div class="detail-box hidden" id="receiveItemInfo"></div>
+    <div class="detail-box hidden" id="receiveLocationInfo"></div>
+    <button class="big-btn hidden" id="confirmReceiveBtn" type="button">입고 진행</button>
+    <button class="big-btn secondary hidden" id="resetReceiveBtn" type="button">처음부터 다시</button>
+  </section>
+
+  <div class="status" id="status"></div>
+</main>
+<script>
+  const state = {
+    arrivals: [], inspections: [], photos: [],
+    locations: [], warehouses: [],
+    filter: '미검사', current: null, busy: false,
+    receiveArrival: null, receiveLocation: null,
+    scanStream: null, scanTimer: null
+  };
+  const $ = id => document.getElementById(id);
+
+  const API_URL = 'https://script.google.com/macros/s/AKfycbzrWcM9r2mHErwgKGG3MsAN-DJuGCczFt8-KmZGz1Rv7nU2-Q9-iE3iQZj3wYwNpZnx/exec';
+  let apiSeq = 0;
+  function apiCall(action, params) {
+    return new Promise((resolve, reject) => {
+      const callback = 'apiCallback' + (++apiSeq);
+      const script = document.createElement('script');
+      const query = new URLSearchParams(
+        Object.assign({ api: action, callback: callback }, params || {}));
+      const timer = setTimeout(() => {
+        cleanup(); reject(new Error('서버 응답이 없습니다.'));
+      }, 30000);
+      function cleanup() {
+        clearTimeout(timer);
+        delete window[callback];
+        script.remove();
+      }
+      window[callback] = result => {
+        cleanup();
+        if (result && result.ok) resolve(result.data);
+        else reject(new Error((result && result.error) || '서버 오류'));
+      };
+      script.onerror = () => { cleanup(); reject(new Error('서버 연결에 실패했습니다.')); };
+      script.src = API_URL + '?' + query.toString();
+      document.head.appendChild(script);
+    });
+  }
+  function apiUploadPhoto(arrivalNo, base64Data, mimeType) {
+    return new Promise((resolve, reject) => {
+      const iframe = document.createElement('iframe');
+      iframe.name = 'uploadFrame' + (++apiSeq);
+      iframe.style.display = 'none';
+      document.body.appendChild(iframe);
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = API_URL;
+      form.target = iframe.name;
+      form.style.display = 'none';
+      [['api', 'uploadInspectionPhoto'], ['arrivalNo', arrivalNo],
+       ['base64Data', base64Data], ['mimeType', mimeType]].forEach(pair => {
+        const input = document.createElement('input');
+        input.type = 'hidden'; input.name = pair[0]; input.value = pair[1];
+        form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      const timer = setTimeout(() => {
+        cleanup(); reject(new Error('사진 등록 응답이 없습니다.'));
+      }, 60000);
+      function cleanup() {
+        clearTimeout(timer);
+        window.removeEventListener('message', onMessage);
+        form.remove(); iframe.remove();
+      }
+      function onMessage(event) {
+        try {
+          const result = JSON.parse(event.data);
+          cleanup();
+          if (result.ok) resolve(result.data);
+          else reject(new Error(result.error || '사진 등록 실패'));
+        } catch (error) {}
+      }
+      window.addEventListener('message', onMessage);
+      form.submit();
+    });
+  }
+
+
+  function setStatus(text, kind) {
+    $('status').textContent = text || '';
+    $('status').className = 'status ' + (kind || '');
+  }
+  function escapeHtml(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  function show(view, title, back) {
+    ['menuView', 'listView', 'detailView', 'receiveView'].forEach(id =>
+      $(id).classList.toggle('hidden', id !== view));
+    $('pageTitle').textContent = title;
+    $('backBtn').classList.toggle('hidden', !back);
+  }
+  function inspectionOf(code) {
+    return state.inspections.find(row => row.arrivalNo === code) || {};
+  }
+  function photosOf(code) {
+    return state.photos.filter(photo => photo.arrivalNo === code);
+  }
+
+  function load() {
+    setStatus('불러오는 중입니다…', '');
+    apiCall('getMobileData').then(data => {
+        $('versionBadge').textContent = data.version || 'v49';
+        state.arrivals = data.arrivals || [];
+        state.inspections = data.inspections || [];
+        state.photos = data.photos || [];
+        state.locations = data.locations || [];
+        state.warehouses = data.warehouses || [];
+        setStatus('', '');
+        renderList();
+        if (state.current) renderDetail();
+      })
+      .catch(error => setStatus(error.message || String(error), 'error'));
+  }
+
+  function renderList() {
+    const rows = state.arrivals.filter(row =>
+      !state.filter || row.inspectionStatus === state.filter);
+    if (!rows.length) {
+      $('arrivalList').innerHTML = '<div class="empty">해당하는 입하 건이 없습니다.</div>';
+      return;
+    }
+    $('arrivalList').innerHTML = rows.map(row => {
+      const status = row.inspectionStatus || '미검사';
+      const cls = status === '적합' ? 'pass' : status === '부적합' ? 'fail' : '';
+      const count = photosOf(row.arrivalNo).length;
+      return `<button type="button" class="arrival-card ${cls}"
+          data-code="${escapeHtml(row.arrivalNo)}">
+        <div class="top"><span class="code">${escapeHtml(row.arrivalNo)}</span>
+          <span class="badge ${cls}">${escapeHtml(status)}</span></div>
+        <div class="name">${escapeHtml(row.itemName)}</div>
+        <div class="sub">${escapeHtml(row.itemCode)} · ${escapeHtml(row.specification)}</div>
+        <div class="sub">${escapeHtml(row.supplier)} · ${escapeHtml(row.arrivalDate)}
+          · ${Number(row.quantity).toLocaleString('ko-KR')} ${escapeHtml(row.unit)}
+          · LOT ${escapeHtml(row.lotNo)}${count ? ' · 사진 ' + count + '장' : ''}</div>
+      </button>`;
+    }).join('');
+    document.querySelectorAll('.arrival-card').forEach(card =>
+      card.addEventListener('click', () => openDetail(card.dataset.code)));
+  }
+
+  function openDetail(code) {
+    state.current = state.arrivals.find(row => row.arrivalNo === code);
+    if (!state.current) return;
+    show('detailView', '입하검사', true);
+    renderDetail();
+  }
+
+  function renderDetail() {
+    const row = state.current;
+    if (!row) return;
+    const inspection = inspectionOf(row.arrivalNo);
+    const status = row.inspectionStatus || '미검사';
+    $('detailInfo').innerHTML = `
+      <h2>${escapeHtml(row.itemName)}</h2>
+      <div class="kv"><span class="k">입하코드</span><span class="v">${escapeHtml(row.arrivalNo)}</span></div>
+      <div class="kv"><span class="k">품목코드</span><span class="v">${escapeHtml(row.itemCode)}</span></div>
+      <div class="kv"><span class="k">규격</span><span class="v">${escapeHtml(row.specification)}</span></div>
+      <div class="kv"><span class="k">거래처</span><span class="v">${escapeHtml(row.supplier)}</span></div>
+      <div class="kv"><span class="k">입하일자</span><span class="v">${escapeHtml(row.arrivalDate)}</span></div>
+      <div class="kv"><span class="k">입하수량</span><span class="v">${Number(row.quantity).toLocaleString('ko-KR')} ${escapeHtml(row.unit)}</span></div>
+      <div class="kv"><span class="k">LOT번호</span><span class="v">${escapeHtml(row.lotNo)}</span></div>
+      <div class="kv"><span class="k">검사상태</span><span class="v">${escapeHtml(status)}</span></div>`;
+    $('judgePass').classList.toggle('active', status === '적합');
+    $('judgeFail').classList.toggle('active', status === '부적합');
+    const photos = photosOf(row.arrivalNo);
+    $('photoCount').textContent = '(' + photos.length + '/4)';
+    let html = photos.map(photo => `
+      <div class="photo-cell">
+        <img src="${photo.dataUrl}" alt="검사 사진">
+        <button type="button" class="del" data-file="${escapeHtml(photo.fileId)}">×</button>
+      </div>`).join('');
+    if (photos.length < 4) {
+      html += `<button type="button" class="photo-add" id="photoAdd">
+        <span class="plus">＋</span><span>사진 촬영·등록</span></button>`;
+    }
+    $('photoGrid').innerHTML = html;
+    const add = $('photoAdd');
+    if (add) add.addEventListener('click', () => $('photoInput').click());
+    document.querySelectorAll('.photo-cell .del').forEach(btn =>
+      btn.addEventListener('click', () => deletePhoto(btn.dataset.file)));
+  }
+
+  function saveJudgement(judgement) {
+    if (state.busy || !state.current) return;
+    const row = state.current;
+    const old = inspectionOf(row.arrivalNo);
+    const today = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const payload = {
+      arrivalNo: row.arrivalNo,
+      judgement: judgement,
+      inspectionDate: old.inspectionDate ||
+        today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate()),
+      inspector: old.inspector || '',
+      inspectedQty: old.inspectedQty === undefined || old.inspectedQty === ''
+        ? row.quantity : old.inspectedQty,
+      goodQty: judgement === '적합' ? row.quantity : (old.goodQty || 0),
+      badQty: judgement === '부적합' ? row.quantity : (old.badQty || 0),
+      appearanceResult: old.appearanceResult || (judgement === '적합' ? '양호' : '불량'),
+      dimensionResult: old.dimensionResult || '미검사',
+      inspectionDetail: old.inspectionDetail || '',
+      defectDetail: old.defectDetail || '',
+      actionTaken: old.actionTaken || '',
+      note: old.note || ''
+    };
+    state.busy = true;
+    setStatus('판정을 저장 중입니다…', '');
+    apiCall('saveInspection', { payload: JSON.stringify(payload) })
+      .then(result => {
+        state.busy = false;
+        state.arrivals = result.arrivals || state.arrivals;
+        state.inspections = result.inspections || state.inspections;
+        state.current = state.arrivals
+          .find(candidate => candidate.arrivalNo === row.arrivalNo);
+        renderList();
+        renderDetail();
+        setStatus(judgement + '으로 판정했습니다.', 'success');
+      })
+      .catch(error => {
+        state.busy = false;
+        setStatus(error.message || String(error), 'error');
+      });
+  }
+
+  function deletePhoto(fileId) {
+    if (state.busy) return;
+    if (!confirm('이 사진을 삭제하시겠습니까?')) return;
+    state.busy = true;
+    setStatus('사진을 삭제 중입니다…', '');
+    apiCall('deleteInspectionPhoto', { fileId: fileId })
+      .then(result => {
+        state.busy = false;
+        state.photos = result.photos || [];
+        renderList();
+        renderDetail();
+        setStatus('사진을 삭제했습니다.', 'success');
+      })
+      .catch(error => {
+        state.busy = false;
+        setStatus(error.message || String(error), 'error');
+      });
+  }
+
+  function uploadPhoto(file) {
+    if (!file || !state.current) return;
+    if (photosOf(state.current.arrivalNo).length >= 4) {
+      setStatus('사진은 최대 4장까지 등록할 수 있습니다.', 'error');
+      return;
+    }
+    setStatus('사진을 처리 중입니다…', '');
+    const image = new Image();
+    const url = URL.createObjectURL(file);
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      const maxSide = 1024;
+      const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+      state.busy = true;
+      setStatus('사진을 등록 중입니다…', '');
+      apiUploadPhoto(state.current.arrivalNo, dataUrl.split(',')[1], 'image/jpeg')
+        .then(() => apiCall('getMobileData'))
+        .then(data => {
+          state.busy = false;
+          state.photos = data.photos || [];
+          renderList();
+          renderDetail();
+          setStatus('사진을 등록했습니다.', 'success');
+        })
+        .catch(error => {
+          state.busy = false;
+          setStatus(error.message || String(error), 'error');
+        });
+    };
+    image.onerror = () => setStatus('사진을 읽을 수 없습니다.', 'error');
+    image.src = url;
+  }
+
+  // ---- 입고처리 ----
+  function resetReceive() {
+    stopScan();
+    state.receiveArrival = null;
+    state.receiveLocation = null;
+    $('receiveStep').textContent = '1단계: 품목라벨 바코드를 스캔하십시오.';
+    $('manualCode').placeholder = '입하코드 직접 입력 (예: ARR-001)';
+    $('receiveItemInfo').classList.add('hidden');
+    $('receiveLocationInfo').classList.add('hidden');
+    $('confirmReceiveBtn').classList.add('hidden');
+    $('resetReceiveBtn').classList.add('hidden');
+    $('scanBtn').classList.remove('hidden');
+    setStatus('', '');
+  }
+
+  function handleScannedCode(rawCode) {
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (!code) return;
+    if (!state.receiveArrival) {
+      const arrival = state.arrivals.find(row => row.arrivalNo === code);
+      if (!arrival) {
+        setStatus('입하 건을 찾을 수 없습니다: ' + code, 'error');
+        return;
+      }
+      state.receiveArrival = arrival;
+      const status = arrival.inspectionStatus || '미검사';
+      $('receiveItemInfo').innerHTML = `
+        <h2>${escapeHtml(arrival.itemName)}</h2>
+        <div class="kv"><span class="k">입하코드</span><span class="v">${escapeHtml(arrival.arrivalNo)}</span></div>
+        <div class="kv"><span class="k">품목코드</span><span class="v">${escapeHtml(arrival.itemCode)}</span></div>
+        <div class="kv"><span class="k">규격</span><span class="v">${escapeHtml(arrival.specification)}</span></div>
+        <div class="kv"><span class="k">거래처</span><span class="v">${escapeHtml(arrival.supplier)}</span></div>
+        <div class="kv"><span class="k">수량</span><span class="v">${Number(arrival.quantity).toLocaleString('ko-KR')} ${escapeHtml(arrival.unit)}</span></div>
+        <div class="kv"><span class="k">LOT번호</span><span class="v">${escapeHtml(arrival.lotNo)}</span></div>
+        <div class="kv"><span class="k">검사상태</span><span class="v">${escapeHtml(status)}</span></div>
+        <div class="kv"><span class="k">입고상태</span><span class="v">${escapeHtml(arrival.receivingStatus)}</span></div>`;
+      $('receiveItemInfo').classList.remove('hidden');
+      $('resetReceiveBtn').classList.remove('hidden');
+      if (status !== '적합') {
+        setStatus('입하품질검사 적합인 품목만 입고할 수 있습니다. 현재 상태: ' + status, 'error');
+        $('scanBtn').classList.add('hidden');
+        return;
+      }
+      if (arrival.receivingStatus === '입고완료') {
+        setStatus('이미 입고완료된 품목입니다.', 'error');
+        $('scanBtn').classList.add('hidden');
+        return;
+      }
+      $('receiveStep').textContent = '2단계: 창고위치 바코드를 스캔하십시오.';
+      $('manualCode').placeholder = '위치코드 직접 입력 (예: WH-RM-L01)';
+      setStatus('적합 품목입니다. 창고위치를 스캔하십시오.', 'success');
+    } else if (!state.receiveLocation) {
+      const location = state.locations
+        .find(row => row.locationCode === code);
+      if (!location) {
+        setStatus('창고위치를 찾을 수 없습니다: ' + code, 'error');
+        return;
+      }
+      state.receiveLocation = location;
+      const warehouse = state.warehouses
+        .find(row => row.warehouseCode === location.warehouseCode) || {};
+      $('receiveLocationInfo').innerHTML = `
+        <h2>${escapeHtml(location.locationName)}</h2>
+        <div class="kv"><span class="k">위치코드</span><span class="v">${escapeHtml(location.locationCode)}</span></div>
+        <div class="kv"><span class="k">창고</span><span class="v">${escapeHtml(warehouse.warehouseName || location.warehouseCode)}</span></div>
+        <div class="kv"><span class="k">구역</span><span class="v">${escapeHtml(location.zone)}</span></div>
+        <div class="kv"><span class="k">보관유형</span><span class="v">${escapeHtml(location.storageType)}</span></div>`;
+      $('receiveLocationInfo').classList.remove('hidden');
+      $('receiveStep').textContent = '3단계: 입고를 진행하시겠습니까?';
+      $('confirmReceiveBtn').classList.remove('hidden');
+      $('scanBtn').classList.add('hidden');
+      stopScan();
+      setStatus('', '');
+    }
+  }
+
+  async function startScan() {
+    if (!('BarcodeDetector' in window)) {
+      setStatus('이 브라우저는 바코드 인식을 지원하지 않습니다. 코드를 직접 입력하십시오.', 'error');
+      return;
+    }
+    try {
+      const detector = new BarcodeDetector(
+        { formats: ['code_39', 'code_128', 'qr_code'] });
+      state.scanStream = await navigator.mediaDevices
+        .getUserMedia({ video: { facingMode: 'environment' } });
+      const video = $('scanVideo');
+      video.srcObject = state.scanStream;
+      await video.play();
+      $('scanBox').classList.remove('hidden');
+      $('scanBtn').textContent = '스캔 중지';
+      setStatus('바코드를 카메라에 비추십시오.', '');
+      const tick = async () => {
+        if (!state.scanStream) return;
+        try {
+          const codes = await detector.detect(video);
+          if (codes.length) {
+            const value = codes[0].rawValue;
+            stopScan();
+            handleScannedCode(value);
+            return;
+          }
+        } catch (error) {}
+        state.scanTimer = setTimeout(tick, 200);
+      };
+      tick();
+    } catch (error) {
+      setStatus('카메라를 열 수 없습니다: ' + (error.message || error), 'error');
+    }
+  }
+
+  function stopScan() {
+    if (state.scanTimer) clearTimeout(state.scanTimer);
+    state.scanTimer = null;
+    if (state.scanStream) {
+      state.scanStream.getTracks().forEach(track => track.stop());
+      state.scanStream = null;
+    }
+    $('scanBox').classList.add('hidden');
+    $('scanBtn').textContent = '실시간 바코드 스캔';
+  }
+
+  $('menuReceive').addEventListener('click', () => {
+    show('receiveView', '입고처리', true);
+    resetReceive();
+  });
+  $('scanBtn').addEventListener('click', () => {
+    if (state.scanStream) stopScan();
+    else startScan();
+  });
+  $('manualBtn').addEventListener('click', () => {
+    handleScannedCode($('manualCode').value);
+    $('manualCode').value = '';
+  });
+  $('resetReceiveBtn').addEventListener('click', resetReceive);
+  $('confirmReceiveBtn').addEventListener('click', () => {
+    if (state.busy || !state.receiveArrival || !state.receiveLocation) return;
+    if (!confirm(state.receiveArrival.itemName + '을(를) ' +
+        state.receiveLocation.locationName + '에 입고하시겠습니까?')) return;
+    state.busy = true;
+    setStatus('입고 처리 중입니다…', '');
+    apiCall('receiveItem', {
+        arrivalNo: state.receiveArrival.arrivalNo,
+        locationCode: state.receiveLocation.locationCode })
+      .then(result => {
+        state.busy = false;
+        state.arrivals = result.arrivals || state.arrivals;
+        const doneCode = state.receiveArrival.arrivalNo;
+        resetReceive();
+        setStatus(doneCode + ' 입고가 완료되어 재고로 등록됐습니다.', 'success');
+      })
+      .catch(error => {
+        state.busy = false;
+        setStatus(error.message || String(error), 'error');
+      });
+  });
+
+  $('menuQuality').addEventListener('click', () => {
+    show('listView', '입하검사', true);
+    renderList();
+  });
+  $('backBtn').addEventListener('click', () => {
+    if (!$('detailView').classList.contains('hidden')) {
+      state.current = null;
+      show('listView', '입하검사', true);
+      renderList();
+    } else {
+      stopScan();
+      show('menuView', 'PCB 제조 ERP', false);
+    }
+  });
+  document.querySelectorAll('.filter-row button').forEach(btn =>
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-row button')
+        .forEach(candidate => candidate.classList.remove('active'));
+      btn.classList.add('active');
+      state.filter = btn.dataset.filter;
+      renderList();
+    }));
+  $('judgePass').addEventListener('click', () => saveJudgement('적합'));
+  $('judgeFail').addEventListener('click', () => saveJudgement('부적합'));
+  $('photoInput').addEventListener('change', event => {
+    uploadPhoto(event.target.files[0]);
+    event.target.value = '';
+  });
+
+  load();
+</script>
+</body>
+</html>
