@@ -117,7 +117,7 @@
 <header>
   <button id="backBtn" class="hidden" type="button">←</button>
   <div class="title" id="pageTitle">PCB 제조 ERP</div>
-  <span class="version" id="versionBadge">v49</span>
+  <span class="version" id="versionBadge">v50</span>
 </header>
 <main>
   <section id="menuView">
@@ -128,6 +128,10 @@
     <button class="menu-card" id="menuReceive" type="button">
       입고처리
       <small>품목라벨과 창고위치 바코드를 스캔해 입고합니다.</small>
+    </button>
+    <button class="menu-card" id="menuMove" type="button">
+      창고위치 이동
+      <small>재고 품목과 새 창고위치 바코드를 스캔해 위치를 옮깁니다.</small>
     </button>
   </section>
 
@@ -180,7 +184,8 @@
 <script>
   const state = {
     arrivals: [], inspections: [], photos: [],
-    locations: [], warehouses: [],
+    locations: [], warehouses: [], stock: [],
+    flowMode: 'receive',
     filter: '미검사', current: null, busy: false,
     receiveArrival: null, receiveLocation: null,
     scanStream: null, scanTimer: null
@@ -278,12 +283,13 @@
   function load() {
     setStatus('불러오는 중입니다…', '');
     apiCall('getMobileData').then(data => {
-        $('versionBadge').textContent = data.version || 'v49';
+        $('versionBadge').textContent = data.version || 'v50';
         state.arrivals = data.arrivals || [];
         state.inspections = data.inspections || [];
         state.photos = data.photos || [];
         state.locations = data.locations || [];
         state.warehouses = data.warehouses || [];
+        state.stock = data.stock || [];
         setStatus('', '');
         renderList();
         if (state.current) renderDetail();
@@ -463,7 +469,9 @@
     stopScan();
     state.receiveArrival = null;
     state.receiveLocation = null;
-    $('receiveStep').textContent = '1단계: 품목라벨 바코드를 스캔하십시오.';
+    $('receiveStep').textContent = state.flowMode === 'move'
+      ? '1단계: 재고 품목의 바코드를 스캔하십시오.'
+      : '1단계: 품목라벨 바코드를 스캔하십시오.';
     $('manualCode').placeholder = '입하코드 직접 입력 (예: ARR-001)';
     $('receiveItemInfo').classList.add('hidden');
     $('receiveLocationInfo').classList.add('hidden');
@@ -476,7 +484,27 @@
   function handleScannedCode(rawCode) {
     const code = String(rawCode || '').trim().toUpperCase();
     if (!code) return;
-    if (!state.receiveArrival) {
+    if (!state.receiveArrival && state.flowMode === 'move') {
+      const stockRow = state.stock.find(row => row.arrivalNo === code);
+      if (!stockRow) {
+        setStatus('재고에 없는 품목입니다. 입하 단계의 품목은 이동할 수 없습니다: ' + code, 'error');
+        return;
+      }
+      state.receiveArrival = stockRow;
+      $('receiveItemInfo').innerHTML = `
+        <h2>${escapeHtml(stockRow.itemName)}</h2>
+        <div class="kv"><span class="k">입하코드</span><span class="v">${escapeHtml(stockRow.arrivalNo)}</span></div>
+        <div class="kv"><span class="k">품목코드</span><span class="v">${escapeHtml(stockRow.itemCode)}</span></div>
+        <div class="kv"><span class="k">규격</span><span class="v">${escapeHtml(stockRow.specification)}</span></div>
+        <div class="kv"><span class="k">수량</span><span class="v">${Number(stockRow.quantity).toLocaleString('ko-KR')} ${escapeHtml(stockRow.unit)}</span></div>
+        <div class="kv"><span class="k">LOT번호</span><span class="v">${escapeHtml(stockRow.lotNo)}</span></div>
+        <div class="kv"><span class="k">현재 위치</span><span class="v">${escapeHtml(stockRow.warehouseName)} / ${escapeHtml(stockRow.locationName)} (${escapeHtml(stockRow.locationCode)})</span></div>`;
+      $('receiveItemInfo').classList.remove('hidden');
+      $('resetReceiveBtn').classList.remove('hidden');
+      $('receiveStep').textContent = '2단계: 새로운 창고위치 바코드를 스캔하십시오.';
+      $('manualCode').placeholder = '위치코드 직접 입력 (예: WH-RM-L01)';
+      setStatus('재고 품목입니다. 새 창고위치를 스캔하십시오.', 'success');
+    } else if (!state.receiveArrival) {
       const arrival = state.arrivals.find(row => row.arrivalNo === code);
       if (!arrival) {
         setStatus('입하 건을 찾을 수 없습니다: ' + code, 'error');
@@ -526,7 +554,11 @@
         <div class="kv"><span class="k">구역</span><span class="v">${escapeHtml(location.zone)}</span></div>
         <div class="kv"><span class="k">보관유형</span><span class="v">${escapeHtml(location.storageType)}</span></div>`;
       $('receiveLocationInfo').classList.remove('hidden');
-      $('receiveStep').textContent = '3단계: 입고를 진행하시겠습니까?';
+      $('receiveStep').textContent = state.flowMode === 'move'
+        ? '3단계: 이 위치로 이동하시겠습니까?'
+        : '3단계: 입고를 진행하시겠습니까?';
+      $('confirmReceiveBtn').textContent =
+        state.flowMode === 'move' ? '위치 이동 진행' : '입고 진행';
       $('confirmReceiveBtn').classList.remove('hidden');
       $('scanBtn').classList.add('hidden');
       stopScan();
@@ -581,7 +613,13 @@
   }
 
   $('menuReceive').addEventListener('click', () => {
+    state.flowMode = 'receive';
     show('receiveView', '입고처리', true);
+    resetReceive();
+  });
+  $('menuMove').addEventListener('click', () => {
+    state.flowMode = 'move';
+    show('receiveView', '창고위치 이동', true);
     resetReceive();
   });
   $('scanBtn').addEventListener('click', () => {
@@ -595,10 +633,29 @@
   $('resetReceiveBtn').addEventListener('click', resetReceive);
   $('confirmReceiveBtn').addEventListener('click', () => {
     if (state.busy || !state.receiveArrival || !state.receiveLocation) return;
+    const isMove = state.flowMode === 'move';
     if (!confirm(state.receiveArrival.itemName + '을(를) ' +
-        state.receiveLocation.locationName + '에 입고하시겠습니까?')) return;
+        state.receiveLocation.locationName + (isMove
+          ? '(으)로 이동하시겠습니까?' : '에 입고하시겠습니까?'))) return;
     state.busy = true;
-    setStatus('입고 처리 중입니다…', '');
+    setStatus(isMove ? '위치 이동 중입니다…' : '입고 처리 중입니다…', '');
+    if (isMove) {
+      apiCall('moveStock', {
+          arrivalNo: state.receiveArrival.arrivalNo,
+          locationCode: state.receiveLocation.locationCode })
+        .then(result => {
+          state.busy = false;
+          state.stock = result.stock || state.stock;
+          const doneCode = state.receiveArrival.arrivalNo;
+          resetReceive();
+          setStatus(doneCode + ' 창고위치를 이동했습니다.', 'success');
+        })
+        .catch(error => {
+          state.busy = false;
+          setStatus(error.message || String(error), 'error');
+        });
+      return;
+    }
     apiCall('receiveItem', {
         arrivalNo: state.receiveArrival.arrivalNo,
         locationCode: state.receiveLocation.locationCode })
