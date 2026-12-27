@@ -120,7 +120,7 @@
 <header>
   <button id="backBtn" class="hidden" type="button">←</button>
   <div class="title" id="pageTitle">PCB 제조 ERP</div>
-  <span class="version" id="versionBadge">v53</span>
+  <span class="version" id="versionBadge">v54</span>
 </header>
 <main>
   <section id="menuView">
@@ -177,6 +177,7 @@
       <button class="scan-small" id="scanLocationBtn" type="button">스캔</button>
       <button id="confirmLocationBtn" type="button">확인</button>
     </div>
+    <div class="status" id="status"></div>
     <div class="scan-box hidden" id="scanBox">
       <video id="scanVideo" playsinline muted></video>
       <div class="scan-guide"></div>
@@ -188,7 +189,6 @@
     <button class="big-btn secondary hidden" id="resetReceiveBtn" type="button">처음부터 다시</button>
   </section>
 
-  <div class="status" id="status"></div>
 </main>
 <script>
   const state = {
@@ -277,6 +277,12 @@
       .replace(/"/g, '&quot;');
   }
   function show(view, title, back) {
+    const status = $('status');
+    if (view === 'receiveView') {
+      $('confirmLocationBtn').closest('.manual-row').after(status);
+    } else {
+      document.querySelector('header').after(status);
+    }
     ['menuView', 'listView', 'detailView', 'receiveView'].forEach(id =>
       $(id).classList.toggle('hidden', id !== view));
     $('pageTitle').textContent = title;
@@ -292,7 +298,7 @@
   function load() {
     setStatus('불러오는 중입니다…', '');
     apiCall('getMobileData').then(data => {
-        $('versionBadge').textContent = data.version || 'v53';
+        $('versionBadge').textContent = data.version || 'v54';
         state.arrivals = data.arrivals || [];
         state.inspections = data.inspections || [];
         state.photos = data.photos || [];
