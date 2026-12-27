@@ -120,7 +120,7 @@
 <header>
   <button id="backBtn" class="hidden" type="button">←</button>
   <div class="title" id="pageTitle">PCB 제조 ERP</div>
-  <span class="version" id="versionBadge">v52</span>
+  <span class="version" id="versionBadge">v53</span>
 </header>
 <main>
   <section id="menuView">
@@ -292,7 +292,7 @@
   function load() {
     setStatus('불러오는 중입니다…', '');
     apiCall('getMobileData').then(data => {
-        $('versionBadge').textContent = data.version || 'v52';
+        $('versionBadge').textContent = data.version || 'v53';
         state.arrivals = data.arrivals || [];
         state.inspections = data.inspections || [];
         state.photos = data.photos || [];
@@ -606,7 +606,7 @@
       $('scanBox').classList.remove('hidden');
       $('scanItemBtn').textContent = '중지';
       $('scanLocationBtn').textContent = '중지';
-      setStatus('바코드를 카메라에 비추십시오.', '');
+      setStatus('2초 뒤 스캔을 시작합니다. 바코드를 카메라에 비추십시오.', '');
       const tick = async () => {
         if (!state.scanStream) return;
         try {
@@ -620,7 +620,7 @@
         } catch (error) {}
         state.scanTimer = setTimeout(tick, 200);
       };
-      tick();
+      state.scanTimer = setTimeout(tick, 2000);
     } catch (error) {
       setStatus('카메라를 열 수 없습니다: ' + (error.message || error), 'error');
     }
